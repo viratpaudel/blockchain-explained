@@ -1,4 +1,5 @@
 import hashlib
+import math
 import secrets
 from typing import Optional
 from .transaction import Transaction
@@ -11,8 +12,13 @@ class Wallet:
     """
 
     def __init__(self, name: str, private_key: Optional[str] = None):
-        self.name = name
-        self.private_key = private_key or secrets.token_hex(32)
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("name must be a non-empty string")
+        if private_key is not None and (not isinstance(private_key, str) or not private_key.strip()):
+            raise ValueError("private_key must be a non-empty string when provided")
+
+        self.name = name.strip()
+        self.private_key = private_key if private_key is not None else secrets.token_hex(32)
         self.address = self._derive_address(self.private_key)
 
     @staticmethod
@@ -24,9 +30,14 @@ class Wallet:
 
     def create_transaction(self, recipient_address: str, amount: float) -> Transaction:
         """Creates and cryptographically signs an outbound transaction."""
+        if not isinstance(recipient_address, str) or not recipient_address.strip():
+            raise ValueError("recipient_address must be a non-empty string")
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not math.isfinite(amount) or amount <= 0:
+            raise ValueError("amount must be a finite, positive number")
+
         tx = Transaction(
             sender=self.address,
-            recipient=recipient_address,
+            recipient=recipient_address.strip(),
             amount=amount,
         )
         tx.sign(self.private_key)

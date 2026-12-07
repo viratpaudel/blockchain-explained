@@ -18,7 +18,13 @@ class Transaction:
     ):
         self.sender = sender
         self.recipient = recipient
-        self.amount = round(float(amount), 8)
+        if isinstance(amount, bool):
+            self.amount = float("nan")
+        else:
+            try:
+                self.amount = round(float(amount), 8)
+            except (TypeError, ValueError):
+                self.amount = float("nan")
         self.timestamp = time.time() if timestamp is None else timestamp
         self.signature = signature
 
@@ -38,31 +44,35 @@ class Transaction:
 
     def sign(self, private_signer_key: str) -> None:
         """Simulates signing transaction with private key using deterministic HMAC-SHA256."""
+        if not isinstance(private_signer_key, str) or not private_signer_key.strip():
+            raise ValueError("private_signer_key must be a non-empty string")
         tx_hash = self.compute_hash()
         signature_material = f"{private_signer_key}:{tx_hash}".encode("utf-8")
         self.signature = hashlib.sha256(signature_material).hexdigest()
 
     def is_valid(self) -> bool:
-        """Validates transaction integrity and non-negative amount."""
-        # Genesis / Coinbase reward transactions have sender 'COINBASE' or 'NETWORK'
-        if self.sender in ("COINBASE", "NETWORK"):
-            return self.amount > 0
-
-        if not self.sender or not self.recipient:
+        """Validates transaction integrity and positive finite amount."""
+        if not isinstance(self.sender, str) or not self.sender.strip():
             return False
-
+        if not isinstance(self.recipient, str) or not self.recipient.strip():
+            return False
         if not math.isfinite(self.amount) or self.amount <= 0:
             return False
 
-        if not self.signature:
-            return False
+        # Genesis / Coinbase reward transactions have sender 'COINBASE' or 'NETWORK'
+        if self.sender in ("COINBASE", "NETWORK"):
+            return True
 
-        return True
+        return isinstance(self.signature, str) and bool(self.signature.strip())
 
     def __repr__(self) -> str:
-        return f"<Tx {self.sender[:8]}.. -> {self.recipient[:8]}..: {self.amount} SETU>"
+        sender = str(self.sender or "")[:8]
+        recipient = str(self.recipient or "")[:8]
+        return f"<Tx {sender}.. -> {recipient}..: {self.amount} SETU>"
 
     def to_summary(self) -> str:
         """Returns a compact one-line summary string of the transaction."""
         status = "signed" if self.signature else "unsigned"
-        return f"[{status}] {self.sender[:10]} -> {self.recipient[:10]} : {self.amount} SETU"
+        sender = str(self.sender or "")[:10]
+        recipient = str(self.recipient or "")[:10]
+        return f"[{status}] {sender} -> {recipient} : {self.amount} SETU"
