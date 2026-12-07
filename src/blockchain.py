@@ -49,6 +49,9 @@ class Blockchain:
 
     def add_transaction(self, transaction: Transaction) -> bool:
         """Validates and appends a transaction to the mempool (pending queue)."""
+        if not isinstance(transaction, Transaction):
+            return False
+
         # Reward transactions are created internally; callers cannot mint them through the mempool.
         if transaction.sender in ("COINBASE", "NETWORK"):
             return False
@@ -77,14 +80,6 @@ class Blockchain:
         self.pending_transactions.append(transaction)
         return True
 
-    def get_chain_length(self) -> int:
-        """Returns the total number of blocks in the chain including genesis."""
-        return len(self.chain)
-
-    def get_pending_count(self) -> int:
-        """Returns the number of transactions currently awaiting mining."""
-        return len(self.pending_transactions)
-
     def mine_pending_transactions(self, miner_address: str) -> Block:
         """
         Batches pending transactions, mints the coinbase block reward,
@@ -93,10 +88,12 @@ class Blockchain:
         if not isinstance(miner_address, str) or not miner_address.strip():
             raise ValueError("miner_address must be a non-empty string")
 
+        clean_miner = miner_address.strip()
+
         # Coinbase transaction (miner reward)
         reward_tx = Transaction(
             sender="COINBASE",
-            recipient=miner_address,
+            recipient=clean_miner,
             amount=self.mining_reward,
             timestamp=time.time(),
             signature="coinbase_proof",
@@ -118,6 +115,9 @@ class Blockchain:
 
     def get_balance(self, address: str) -> float:
         """Calculates current ledger balance for an address by aggregating all mined transactions."""
+        if not isinstance(address, str) or not address.strip():
+            return 0.0
+
         balance = 0.0
         for block in self.chain:
             for tx in block.transactions:
@@ -130,9 +130,9 @@ class Blockchain:
     def is_chain_valid(self) -> bool:
         """
         Performs full cryptographic audit of the blockchain:
-        1. Validates previous_hash linkage between every adjacent block.
+        1. Validates sequential block indices and previous_hash linkage.
         2. Recalculates block hashes to detect any tampering with header/nonce.
-        3. Recalculates Merkle roots to detect transaction alterations.
+        3. Recalculates Merkle roots and validates reward/transaction rules.
         4. Verifies Proof of Work difficulty constraint.
         """
         if not self.chain:
@@ -150,6 +150,9 @@ class Blockchain:
             current = self.chain[i]
             previous = self.chain[i - 1]
 
+            if current.index != i:
+                return False
+
             # 1. Verify previous hash pointer
             if current.previous_hash != previous.hash:
                 return False
@@ -158,8 +161,12 @@ class Blockchain:
             if current.compute_hash() != current.hash:
                 return False
 
-            # 3. Verify Merkle root integrity
+            # 3. Verify Merkle root and transaction integrity
             if not current.has_valid_transactions():
+                return False
+
+            coinbase_count = sum(1 for tx in current.transactions if tx.sender == "COINBASE")
+            if coinbase_count > 1 or any(tx.sender == "NETWORK" for tx in current.transactions):
                 return False
 
             # 4. Verify Proof of Work target
@@ -178,6 +185,8 @@ class Blockchain:
 
     def get_block_by_index(self, index: int) -> Optional[Block]:
         """Returns the block at the specified index, or None if out of range."""
+        if isinstance(index, bool) or not isinstance(index, int):
+            return None
         if 0 <= index < len(self.chain):
             return self.chain[index]
         return None

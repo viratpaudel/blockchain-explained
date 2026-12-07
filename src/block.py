@@ -40,11 +40,11 @@ class Block:
         merkle_root: Optional[str] = None,
     ):
         self.index = index
-        self.transactions = transactions
+        self.transactions = list(transactions) if transactions is not None else []
         self.previous_hash = previous_hash
         self.timestamp = time.time() if timestamp is None else timestamp
         self.nonce = nonce
-        self.merkle_root = merkle_root or compute_merkle_root(transactions)
+        self.merkle_root = compute_merkle_root(self.transactions) if merkle_root is None else merkle_root
         self.hash = self.compute_hash()
 
     def compute_hash(self) -> str:
@@ -65,6 +65,9 @@ class Block:
         Executes Proof-of-Work: repeatedly increments the nonce until the hash
         begins with `difficulty` number of leading zeros.
         """
+        if isinstance(difficulty, bool) or not isinstance(difficulty, int) or difficulty < 0:
+            raise ValueError("difficulty must be a non-negative integer")
+
         target_prefix = "0" * difficulty
         start_time = time.time()
         hashes_calculated = 0
@@ -75,19 +78,18 @@ class Block:
             hashes_calculated += 1
 
         elapsed = max(time.time() - start_time, 0.0001)
-        hashrate = int(hashes_calculated / elapsed)
-        return hashrate
+        return int(hashes_calculated / elapsed)
 
     def has_valid_transactions(self) -> bool:
         """Verifies that all contained transactions are valid and Merkle root matches."""
-        if self.merkle_root != compute_merkle_root(self.transactions):
+        if not isinstance(self.transactions, list):
             return False
 
         for tx in self.transactions:
-            if not tx.is_valid():
+            if not isinstance(tx, Transaction) or not tx.is_valid():
                 return False
 
-        return True
+        return self.merkle_root == compute_merkle_root(self.transactions)
 
     def to_dict(self) -> Dict[str, Any]:
         """Provides human-readable JSON representation of the block."""
