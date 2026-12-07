@@ -1,4 +1,4 @@
-from typing import List, Set
+from typing import Dict, List, Set
 from .block import Block
 from .blockchain import Blockchain
 from .transaction import Transaction
@@ -12,18 +12,23 @@ class Node:
     """
 
     def __init__(self, node_id: str, difficulty: int = 2):
-        self.node_id = node_id
+        if not isinstance(node_id, str) or not node_id.strip():
+            raise ValueError("node_id must be a non-empty string")
+        self.node_id = node_id.strip()
         self.blockchain = Blockchain(difficulty=difficulty)
         self.peers: Set["Node"] = set()
 
     def connect_peer(self, peer: "Node") -> None:
         """Establishes bidirectional peer connection."""
-        if peer != self:
+        if isinstance(peer, Node) and peer is not self:
             self.peers.add(peer)
             peer.peers.add(self)
 
     def broadcast_transaction(self, tx: Transaction) -> int:
         """Broadcasts a transaction to all connected network peers."""
+        if not isinstance(tx, Transaction):
+            return 0
+
         accepted_count = 0
         if self.blockchain.add_transaction(tx):
             accepted_count += 1
@@ -40,25 +45,60 @@ class Node:
             peer.resolve_conflicts([self.blockchain.chain])
         return new_block
 
+    def _prune_pending_transactions(self) -> None:
+        """Removes pending transactions that are already confirmed or lack funds on the new chain."""
+        confirmed_hashes = {
+            tx.compute_hash()
+            for block in self.blockchain.chain
+            for tx in block.transactions
+        }
+        remaining: List[Transaction] = []
+        pending_spend: Dict[str, float] = {}
+
+        for tx in self.blockchain.pending_transactions:
+            if not isinstance(tx, Transaction) or not tx.is_valid():
+                continue
+            if tx.compute_hash() in confirmed_hashes:
+                continue
+
+            already_pending = pending_spend.get(tx.sender, 0.0)
+            if self.blockchain.get_balance(tx.sender) - already_pending < tx.amount:
+                continue
+
+            remaining.append(tx)
+            pending_spend[tx.sender] = round(already_pending + tx.amount, 8)
+
+        self.blockchain.pending_transactions = remaining
+
     def resolve_conflicts(self, peer_chains: List[List[Block]]) -> bool:
         """
         Consensus Algorithm: Adopts the longest valid chain in the network.
         Returns True if the node's local chain was replaced.
         """
+        if not isinstance(peer_chains, list):
+            return False
+
         longest_chain: List[Block] = self.blockchain.chain
         max_length = len(self.blockchain.chain)
 
         for chain in peer_chains:
-            if len(chain) > max_length:
-                # Check candidate chain validity
-                candidate_blockchain = Blockchain(difficulty=self.blockchain.difficulty)
-                candidate_blockchain.chain = chain
-                if candidate_blockchain.is_chain_valid():
-                    max_length = len(chain)
-                    longest_chain = chain
+            if not isinstance(chain, list) or len(chain) <= max_length:
+                continue
+            if not all(isinstance(block, Block) for block in chain):
+                continue
 
-        if longest_chain != self.blockchain.chain:
+            candidate_blockchain = Blockchain(
+                difficulty=self.blockchain.difficulty,
+                mining_reward=self.blockchain.mining_reward,
+            )
+            candidate_blockchain.chain = chain
+            if candidate_blockchain.is_chain_valid():
+                max_length = len(chain)
+                longest_chain = chain
+
+        if longest_chain is not self.blockchain.chain:
             self.blockchain.chain = list(longest_chain)
+            self._prune_pending_transactions()
             return True
 
         return False
@@ -68,6 +108,8 @@ class Node:
 
     def disconnect_peer(self, peer: "Node") -> None:
         """Removes a bidirectional peer connection (simulates a network partition)."""
+        if not isinstance(peer, Node):
+            return
         self.peers.discard(peer)
         peer.peers.discard(self)
 
