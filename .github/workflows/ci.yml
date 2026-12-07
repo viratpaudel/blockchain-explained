@@ -24,6 +24,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Compile-check Python modules
+        run: python -m compileall -q src tests demo.py
+
       - name: Run unit test suite
         run: python -m unittest discover -s tests -v
 
