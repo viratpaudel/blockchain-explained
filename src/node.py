@@ -1,3 +1,4 @@
+from collections import deque
 from typing import Dict, List, Set
 from .block import Block
 from .blockchain import Blockchain
@@ -39,11 +40,26 @@ class Node:
         return accepted_count
 
     def mine_and_broadcast(self, miner_address: str) -> Block:
-        """Mines pending transactions locally and propagates the new block to peers."""
+        """Mines pending transactions locally and propagates the updated chain across connected peers."""
         new_block = self.blockchain.mine_pending_transactions(miner_address)
-        for peer in self.peers:
-            peer.resolve_conflicts([self.blockchain.chain])
+        visited: Set["Node"] = {self}
+        queue = deque(self.peers)
+
+        while queue:
+            peer = queue.popleft()
+            if peer in visited:
+                continue
+            visited.add(peer)
+            if peer.resolve_conflicts([self.blockchain.chain]):
+                for neighbor in peer.peers:
+                    if neighbor not in visited:
+                        queue.append(neighbor)
+
         return new_block
+
+    def sync_with_peers(self) -> bool:
+        """Pulls chains from all direct peers and adopts the longest valid chain."""
+        return self.resolve_conflicts([peer.blockchain.chain for peer in self.peers])
 
     def _prune_pending_transactions(self) -> None:
         """Removes pending transactions that are already confirmed or lack funds on the new chain."""
