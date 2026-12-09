@@ -1,8 +1,22 @@
 import hashlib
+import hmac
 import json
 import math
 import time
 from typing import Any, Dict, Optional
+
+
+def _parse_finite_float(value: Any, decimals: Optional[int] = None) -> float:
+    """Converts numeric input to a float (or NaN for booleans/unparseable values)."""
+    if isinstance(value, bool):
+        return float("nan")
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        return float("nan")
+    if not math.isfinite(numeric):
+        return float("nan")
+    return round(numeric, decimals) if decimals is not None else numeric
 
 
 class Transaction:
@@ -18,14 +32,8 @@ class Transaction:
     ):
         self.sender = sender
         self.recipient = recipient
-        if isinstance(amount, bool):
-            self.amount = float("nan")
-        else:
-            try:
-                self.amount = round(float(amount), 8)
-            except (TypeError, ValueError):
-                self.amount = float("nan")
-        self.timestamp = time.time() if timestamp is None else timestamp
+        self.amount = _parse_finite_float(amount, decimals=8)
+        self.timestamp = time.time() if timestamp is None else _parse_finite_float(timestamp)
         self.signature = signature
 
     def to_dict(self) -> Dict[str, Any]:
@@ -42,21 +50,37 @@ class Transaction:
         canonical_json = json.dumps(self.to_dict(), sort_keys=True)
         return hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
 
-    def sign(self, private_signer_key: str) -> None:
-        """Simulates signing transaction with private key using deterministic HMAC-SHA256."""
-        if not isinstance(private_signer_key, str) or not private_signer_key.strip():
-            raise ValueError("private_signer_key must be a non-empty string")
+    def _compute_signature(self, private_signer_key: str) -> str:
         tx_hash = self.compute_hash()
         signature_material = f"{private_signer_key}:{tx_hash}".encode("utf-8")
-        self.signature = hashlib.sha256(signature_material).hexdigest()
+        return hashlib.sha256(signature_material).hexdigest()
+
+    def sign(self, private_signer_key: str) -> None:
+        """Simulates signing transaction with private key using deterministic SHA-256."""
+        if not isinstance(private_signer_key, str) or not private_signer_key.strip():
+            raise ValueError("private_signer_key must be a non-empty string")
+        self.signature = self._compute_signature(private_signer_key)
+
+    def verify_signature(self, private_signer_key: str) -> bool:
+        """Verifies that the attached signature matches the transaction data and signer key."""
+        if not self.is_valid():
+            return False
+        if not isinstance(private_signer_key, str) or not private_signer_key.strip():
+            return False
+        if not isinstance(self.signature, str):
+            return False
+        expected = self._compute_signature(private_signer_key)
+        return hmac.compare_digest(self.signature, expected)
 
     def is_valid(self) -> bool:
-        """Validates transaction integrity and positive finite amount."""
+        """Validates transaction integrity, timestamp, and positive finite amount."""
         if not isinstance(self.sender, str) or not self.sender.strip():
             return False
         if not isinstance(self.recipient, str) or not self.recipient.strip():
             return False
         if not math.isfinite(self.amount) or self.amount <= 0:
+            return False
+        if not math.isfinite(self.timestamp) or self.timestamp < 0:
             return False
 
         # Genesis / Coinbase reward transactions have sender 'COINBASE' or 'NETWORK'
