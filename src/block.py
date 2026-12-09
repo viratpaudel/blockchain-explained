@@ -1,8 +1,24 @@
 import hashlib
+import hmac
 import json
 import time
 from typing import Any, Dict, List, Optional
 from .transaction import Transaction
+
+
+def _hash_pair(left_hash: str, right_hash: str) -> str:
+    """Hashes two concatenated child Merkle node digests using SHA-256."""
+    combined = (left_hash + right_hash).encode("utf-8")
+    return hashlib.sha256(combined).hexdigest()
+
+
+def _advance_merkle_level(hashes: List[str]) -> List[str]:
+    """Computes the parent level of a binary Merkle tree, duplicating an odd trailing hash."""
+    padded = list(hashes)
+    if len(padded) % 2 != 0:
+        padded.append(padded[-1])
+
+    return [_hash_pair(padded[i], padded[i + 1]) for i in range(0, len(padded), 2)]
 
 
 def compute_merkle_root(transactions: List[Transaction]) -> str:
@@ -11,20 +27,77 @@ def compute_merkle_root(transactions: List[Transaction]) -> str:
         return hashlib.sha256(b"empty_block").hexdigest()
 
     hashes = [tx.compute_hash() for tx in transactions]
-
     while len(hashes) > 1:
-        # Duplicate last element if odd number of hashes
-        if len(hashes) % 2 != 0:
-            hashes.append(hashes[-1])
-
-        next_level = []
-        for i in range(0, len(hashes), 2):
-            combined = (hashes[i] + hashes[i + 1]).encode("utf-8")
-            parent_hash = hashlib.sha256(combined).hexdigest()
-            next_level.append(parent_hash)
-        hashes = next_level
+        hashes = _advance_merkle_level(hashes)
 
     return hashes[0]
+
+
+def compute_merkle_proof(
+    transactions: List[Transaction],
+    target_tx: Transaction,
+) -> Optional[List[Dict[str, str]]]:
+    """
+    Generates a Merkle audit path proving `target_tx` is included in `transactions`.
+    Returns a list of sibling steps (`{"position": "left"|"right", "hash": str}`),
+    or None if `target_tx` is not present.
+    """
+    if not transactions or not isinstance(target_tx, Transaction):
+        return None
+
+    target_hash = target_tx.compute_hash()
+    hashes = [tx.compute_hash() for tx in transactions]
+    try:
+        index = hashes.index(target_hash)
+    except ValueError:
+        return None
+
+    proof: List[Dict[str, str]] = []
+    while len(hashes) > 1:
+        padded = list(hashes)
+        if len(padded) % 2 != 0:
+            padded.append(padded[-1])
+
+        if index % 2 == 0:
+            proof.append({"position": "right", "hash": padded[index + 1]})
+        else:
+            proof.append({"position": "left", "hash": padded[index - 1]})
+
+        hashes = _advance_merkle_level(hashes)
+        index //= 2
+
+    return proof
+
+
+def verify_merkle_proof(
+    tx_hash: str,
+    proof: List[Dict[str, str]],
+    merkle_root: str,
+) -> bool:
+    """Verifies a Merkle audit path against a known block Merkle root."""
+    if not isinstance(tx_hash, str) or not tx_hash:
+        return False
+    if not isinstance(merkle_root, str) or not merkle_root:
+        return False
+    if not isinstance(proof, list):
+        return False
+
+    current_hash = tx_hash
+    for step in proof:
+        if not isinstance(step, dict):
+            return False
+        position = step.get("position")
+        sibling_hash = step.get("hash")
+        if not isinstance(sibling_hash, str) or not sibling_hash:
+            return False
+        if position == "left":
+            current_hash = _hash_pair(sibling_hash, current_hash)
+        elif position == "right":
+            current_hash = _hash_pair(current_hash, sibling_hash)
+        else:
+            return False
+
+    return hmac.compare_digest(current_hash, merkle_root)
 
 
 class Block:
@@ -90,6 +163,10 @@ class Block:
                 return False
 
         return self.merkle_root == compute_merkle_root(self.transactions)
+
+    def get_merkle_proof(self, target_tx: Transaction) -> Optional[List[Dict[str, str]]]:
+        """Returns the Merkle audit path for `target_tx` within this block."""
+        return compute_merkle_proof(self.transactions, target_tx)
 
     def to_dict(self) -> Dict[str, Any]:
         """Provides human-readable JSON representation of the block."""
