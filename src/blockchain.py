@@ -1,6 +1,6 @@
 import math
 import time
-from typing import List, Optional
+from typing import Dict, List, Optional, Set
 from .block import Block
 from .transaction import Transaction
 
@@ -70,11 +70,14 @@ class Blockchain:
             return False
 
         sender_balance = self.get_balance(transaction.sender)
-        pending_spend = sum(
-            tx.amount for tx in self.pending_transactions
-            if tx.sender == transaction.sender
+        pending_spend = round(
+            sum(
+                tx.amount for tx in self.pending_transactions
+                if tx.sender == transaction.sender
+            ),
+            8,
         )
-        if sender_balance - pending_spend < transaction.amount:
+        if round(sender_balance - pending_spend, 8) < transaction.amount:
             return False
 
         self.pending_transactions.append(transaction)
@@ -127,22 +130,77 @@ class Blockchain:
                     balance += tx.amount
         return round(balance, 8)
 
+    def get_transaction_history(self, address: str) -> List[Transaction]:
+        """Returns all confirmed transactions involving `address` as sender or recipient."""
+        if not isinstance(address, str) or not address.strip():
+            return []
+
+        return [
+            tx
+            for block in self.chain
+            for tx in block.transactions
+            if tx.sender == address or tx.recipient == address
+        ]
+
+    @staticmethod
+    def _is_valid_genesis(genesis: Block) -> bool:
+        if genesis.index != 0 or genesis.previous_hash != "0" * 64:
+            return False
+        return genesis.compute_hash() == genesis.hash and genesis.has_valid_transactions()
+
+    def _apply_block_ledger_rules(
+        self,
+        block: Block,
+        balances: Dict[str, float],
+        seen_tx_hashes: Set[str],
+    ) -> bool:
+        coinbase_count = 0
+        expected_reward = round(self.mining_reward, 8)
+
+        for tx in block.transactions:
+            if tx.sender == "NETWORK":
+                return False
+
+            if tx.sender == "COINBASE":
+                coinbase_count += 1
+                if coinbase_count > 1 or tx.amount != expected_reward:
+                    return False
+                balances[tx.recipient] = round(balances.get(tx.recipient, 0.0) + tx.amount, 8)
+                continue
+
+            tx_hash = tx.compute_hash()
+            if tx_hash in seen_tx_hashes:
+                return False
+            seen_tx_hashes.add(tx_hash)
+
+            sender_balance = balances.get(tx.sender, 0.0)
+            if round(sender_balance - tx.amount, 8) < 0:
+                return False
+
+            balances[tx.sender] = round(sender_balance - tx.amount, 8)
+            balances[tx.recipient] = round(balances.get(tx.recipient, 0.0) + tx.amount, 8)
+
+        return True
+
     def is_chain_valid(self) -> bool:
         """
-        Performs full cryptographic audit of the blockchain:
+        Performs full cryptographic and ledger audit of the blockchain:
         1. Validates sequential block indices and previous_hash linkage.
         2. Recalculates block hashes to detect any tampering with header/nonce.
-        3. Recalculates Merkle roots and validates reward/transaction rules.
+        3. Recalculates Merkle roots and enforces replay, balance, and coinbase rules.
         4. Verifies Proof of Work difficulty constraint.
         """
         if not self.chain:
             return False
 
         genesis = self.chain[0]
-        if genesis.index != 0 or genesis.previous_hash != "0" * 64:
+        if not self._is_valid_genesis(genesis):
             return False
-        if genesis.compute_hash() != genesis.hash or not genesis.has_valid_transactions():
-            return False
+
+        balances: Dict[str, float] = {}
+        seen_tx_hashes: Set[str] = set()
+        for tx in genesis.transactions:
+            balances[tx.recipient] = round(balances.get(tx.recipient, 0.0) + tx.amount, 8)
 
         target_prefix = "0" * self.difficulty
 
@@ -153,24 +211,19 @@ class Blockchain:
             if current.index != i:
                 return False
 
-            # 1. Verify previous hash pointer
             if current.previous_hash != previous.hash:
                 return False
 
-            # 2. Verify hash recalculation
             if current.compute_hash() != current.hash:
                 return False
 
-            # 3. Verify Merkle root and transaction integrity
             if not current.has_valid_transactions():
                 return False
 
-            coinbase_count = sum(1 for tx in current.transactions if tx.sender == "COINBASE")
-            if coinbase_count > 1 or any(tx.sender == "NETWORK" for tx in current.transactions):
+            if not current.hash.startswith(target_prefix):
                 return False
 
-            # 4. Verify Proof of Work target
-            if not current.hash.startswith(target_prefix):
+            if not self._apply_block_ledger_rules(current, balances, seen_tx_hashes):
                 return False
 
         return True
