@@ -1,6 +1,6 @@
 # ⛓️ Blockchain Explained: The Definitive Guide & Implementation
 
-> An exhaustive, technical, and practical guide explaining **everything about blockchain** — from cryptographic primitives and consensus algorithms to smart contracts, Layer-2 scaling, and a fully functional blockchain simulator built in Python from scratch.
+> An exhaustive, technical, and practical guide explaining **everything about blockchain** — from cryptographic primitives and consensus algorithms to smart contracts, Layer-2 scaling, and a full Python reference implementation.
 
 ---
 
@@ -62,7 +62,7 @@ A blockchain system is composed of five distinct architectural layers:
 ├────────────────────────────────────────────────────────┤
 │  4. Execution Layer: EVM, WASM, Smart Contracts        │
 ├────────────────────────────────────────────────────────┤
-│  3. Consensus Layer: PoW, PoS, Nakamoto Consensus      │
+│  3. Consensus Layer: PoW, PoS, BFT                     │
 ├────────────────────────────────────────────────────────┤
 │  2. Network Layer: P2P Gossip Protocol, Node Discovery │
 ├────────────────────────────────────────────────────────┤
@@ -81,6 +81,17 @@ Enables mutually untrusted participants to agree on a single global state withou
 
 ### 4. Deterministic State Machine
 Transactions represent state transitions. Every node processes the identical sequence of valid transactions and arrives at the exact same world state.
+
+### 5. Confirmation and Finality
+A transaction may appear in a block before it is considered irreversible. Confirmation depth or economic finality depends on the consensus protocol:
+
+| Network style | Confirmation signal | Finality model |
+|---|---|---|
+| Nakamoto-style PoW | Increasing block depth | Probabilistic; each confirmation makes reorganization exponentially less likely |
+| PoS with checkpoints | Attestation and epoch checkpoints | Economic/epoch-based; finalized blocks normally cannot be reverted without severe penalties |
+| Classical BFT | Quorum of validator signatures | Often immediate or eventual once a supermajority commits a block |
+
+Applications should use the target network's documented finality threshold rather than assuming that one confirmation is sufficient.
 
 ---
 
@@ -103,21 +114,21 @@ Transactions represent state transitions. Every node processes the identical seq
 Proposed by Vitalik Buterin, the **Blockchain Trilemma** states that a decentralized ledger can fundamentally optimize for at most **two out of three** properties at any given time:
 
 ```
-                 Decentralization
-                      /    \
-                     /      \
-                    /        \
-                   /   Tri-   \
-                  /   lemma    \
-                 /              \
-         Security -------------- Scalability
+                  Decentralization
+                       /    \
+                      /      \
+                     /        \
+                    /   Tri-   \
+                   /   lemma    \
+                  /              \
+          Security -------------- Scalability
 ```
 
 1. **Decentralization**: Low barrier to run a node (thousands of distributed validators).
 2. **Security**: Resilience against 51% attacks, network splits, and malicious collusions.
 3. **Scalability**: High transaction throughput (TPS) and low latency.
 
-*Example*: Bitcoin & Ethereum L1 prioritize **Decentralization + Security** (sacrificing L1 TPS). Layer 2 rollups provide the modern solution by shifting execution off-chain while anchoring security to Layer 1.
+*Example*: Bitcoin & Ethereum L1 prioritize **Decentralization + Security** (sacrificing L1 TPS). Layer 2 rollups provide the modern solution by shifting execution off-chain while anchoring security to the base layer.
 
 ---
 
