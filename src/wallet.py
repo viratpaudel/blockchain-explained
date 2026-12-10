@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import math
 import secrets
 from typing import Optional
@@ -49,3 +50,18 @@ class Wallet:
     def get_balance(self, blockchain) -> float:
         """Queries the blockchain ledger and returns this wallet's current balance."""
         return blockchain.get_balance(self.address)
+
+    def sign_message(self, message: str) -> str:
+        """Signs an arbitrary text message using this wallet's private key."""
+        if not isinstance(message, str) or not message:
+            raise ValueError("message must be a non-empty string")
+        material = f"{self.private_key}:{message}".encode("utf-8")
+        return hashlib.sha256(material).hexdigest()
+
+    def verify_message(self, message: str, signature: str) -> bool:
+        """Verifies a message signature against this wallet's private key."""
+        if not isinstance(message, str) or not message:
+            return False
+        if not isinstance(signature, str) or not signature:
+            return False
+        return hmac.compare_digest(signature, self.sign_message(message))
