@@ -1,6 +1,6 @@
 import math
 import time
-from typing import Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 from .block import Block
 from .transaction import Transaction
 
@@ -243,3 +243,42 @@ class Blockchain:
         if 0 <= index < len(self.chain):
             return self.chain[index]
         return None
+
+    def get_pending_transactions_for(self, address: str) -> List[Transaction]:
+        """Returns pending mempool transactions where `address` is sender or recipient."""
+        if not isinstance(address, str) or not address.strip():
+            return []
+        return [
+            tx
+            for tx in self.pending_transactions
+            if tx.sender == address or tx.recipient == address
+        ]
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Exports the blockchain configuration, ledger blocks, and mempool as a dictionary."""
+        return {
+            "difficulty": self.difficulty,
+            "mining_reward": self.mining_reward,
+            "chain": [block.to_dict() for block in self.chain],
+            "pending_transactions": [tx.to_dict() for tx in self.pending_transactions],
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "Blockchain":
+        """Reconstructs a Blockchain instance from a serialized dictionary."""
+        if not isinstance(data, dict):
+            raise ValueError("data must be a dictionary")
+        if "chain" not in data or not isinstance(data["chain"], list) or not data["chain"]:
+            raise ValueError("chain must be a non-empty list")
+
+        pending_raw = data.get("pending_transactions", [])
+        if not isinstance(pending_raw, list):
+            raise ValueError("pending_transactions must be a list")
+
+        instance = cls(
+            difficulty=data.get("difficulty", 3),
+            mining_reward=data.get("mining_reward", 50.0),
+        )
+        instance.chain = [Block.from_dict(block_data) for block_data in data["chain"]]
+        instance.pending_transactions = [Transaction.from_dict(tx_data) for tx_data in pending_raw]
+        return instance
