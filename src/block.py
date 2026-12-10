@@ -180,6 +180,30 @@ class Block:
             "transactions": [tx.to_dict() for tx in self.transactions],
         }
 
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "Block":
+        """Reconstructs a Block instance from a dictionary."""
+        if not isinstance(data, dict):
+            raise ValueError("data must be a dictionary")
+        for key in ("index", "previous_hash", "transactions"):
+            if key not in data:
+                raise ValueError(f"missing required block field: {key}")
+        if not isinstance(data["transactions"], list):
+            raise ValueError("transactions must be a list")
+
+        transactions = [Transaction.from_dict(tx) for tx in data["transactions"]]
+        block = cls(
+            index=data["index"],
+            transactions=transactions,
+            previous_hash=data["previous_hash"],
+            timestamp=data.get("timestamp"),
+            nonce=data.get("nonce", 0),
+            merkle_root=data.get("merkle_root"),
+        )
+        if "hash" in data and isinstance(data["hash"], str):
+            block.hash = data["hash"]
+        return block
+
     def __repr__(self) -> str:
         return f"<Block #{self.index} [Hash: {self.hash[:10]}.. Nonce: {self.nonce}]>"
 

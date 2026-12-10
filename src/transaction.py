@@ -45,6 +45,23 @@ class Transaction:
             "timestamp": self.timestamp,
         }
 
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "Transaction":
+        """Reconstructs a Transaction instance from a dictionary."""
+        if not isinstance(data, dict):
+            raise ValueError("data must be a dictionary")
+        for key in ("sender", "recipient", "amount"):
+            if key not in data:
+                raise ValueError(f"missing required transaction field: {key}")
+
+        return cls(
+            sender=data["sender"],
+            recipient=data["recipient"],
+            amount=data["amount"],
+            timestamp=data.get("timestamp"),
+            signature=data.get("signature"),
+        )
+
     def compute_hash(self) -> str:
         """Calculates the unique SHA-256 hash of the transaction data."""
         canonical_json = json.dumps(self.to_dict(), sort_keys=True)
