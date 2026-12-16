@@ -134,7 +134,7 @@ Proposed by Vitalik Buterin, the **Blockchain Trilemma** states that a decentral
 
 ## 💻 Quickstart Reference Implementation
 
-This repository includes a standalone Python implementation (`src/`) demonstrating block hashing, Proof of Work mining, Merkle roots and SPV proofs, transaction validation, wallet message signing, JSON/dict serialization, and P2P consensus.
+This repository includes a standalone Python implementation (`src/`) demonstrating block hashing, Proof of Work mining, Merkle roots and SPV proofs, transaction/supply queries, wallet message signing, JSON/dict serialization, node status inspection, and P2P consensus.
 
 ```bash
 # Run the interactive blockchain demo
