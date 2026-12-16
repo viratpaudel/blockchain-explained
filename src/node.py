@@ -1,5 +1,5 @@
 from collections import deque
-from typing import Dict, List, Set
+from typing import Any, Dict, List, Set
 from .block import Block
 from .blockchain import Blockchain
 from .transaction import Transaction
@@ -132,3 +132,17 @@ class Node:
     def peer_count(self) -> int:
         """Returns the number of active peer connections."""
         return len(self.peers)
+
+    def get_peer_ids(self) -> List[str]:
+        """Returns a sorted list of connected peer node IDs."""
+        return sorted(peer.node_id for peer in self.peers)
+
+    def get_status(self) -> Dict[str, Any]:
+        """Returns a summary snapshot of this node's ledger and peer state."""
+        return {
+            "node_id": self.node_id,
+            "chain_length": self.blockchain.get_chain_length(),
+            "pending_count": self.blockchain.get_pending_count(),
+            "peer_count": self.peer_count(),
+            "latest_block_hash": self.blockchain.get_latest_block().hash,
+        }
