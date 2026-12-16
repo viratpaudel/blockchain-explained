@@ -210,3 +210,16 @@ class Block:
     def transaction_count(self) -> int:
         """Returns the number of transactions in this block."""
         return len(self.transactions)
+
+    def get_transaction(self, tx_hash: str) -> Optional[Transaction]:
+        """Returns the transaction matching `tx_hash` in this block, or None."""
+        if not isinstance(tx_hash, str) or not tx_hash:
+            return None
+        for tx in self.transactions:
+            if tx.compute_hash() == tx_hash:
+                return tx
+        return None
+
+    def contains_transaction(self, tx_hash: str) -> bool:
+        """Returns True if `tx_hash` is included in this block."""
+        return self.get_transaction(tx_hash) is not None
