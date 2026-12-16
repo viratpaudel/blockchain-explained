@@ -142,6 +142,27 @@ class Blockchain:
             if tx.sender == address or tx.recipient == address
         ]
 
+    def get_transaction_by_hash(self, tx_hash: str) -> Optional[Transaction]:
+        """Searches confirmed blocks for a transaction matching `tx_hash`, or returns None."""
+        if not isinstance(tx_hash, str) or not tx_hash:
+            return None
+
+        for block in self.chain:
+            match = block.get_transaction(tx_hash)
+            if match is not None:
+                return match
+        return None
+
+    def get_total_supply(self) -> float:
+        """Returns the total circulating coin supply minted across all confirmed blocks."""
+        total = sum(
+            tx.amount
+            for block in self.chain
+            for tx in block.transactions
+            if tx.sender in ("NETWORK", "COINBASE")
+        )
+        return round(total, 8)
+
     @staticmethod
     def _is_valid_genesis(genesis: Block) -> bool:
         if genesis.index != 0 or genesis.previous_hash != "0" * 64:
