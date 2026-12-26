@@ -27,6 +27,26 @@ class TestQueriesAndNodeStatus(unittest.TestCase):
         self.assertIsNone(chain.get_transaction_by_hash("missing-hash"))
         self.assertEqual(chain.get_total_supply(), 150.0)
 
+    def test_block_hash_lookup_and_unique_addresses(self):
+        chain = Blockchain(difficulty=1, mining_reward=50.0)
+        genesis = chain.get_block_by_index(0)
+        self.assertIs(chain.get_block_by_hash(genesis.hash), genesis)
+        self.assertIsNone(chain.get_block_by_hash(""))
+        self.assertIsNone(chain.get_block_by_hash("nonexistent-block-hash"))
+        self.assertEqual(chain.get_unique_addresses(), {"Satoshi"})
+
+        chain.mine_pending_transactions("Alice")
+        tx = Transaction("Alice", "Bob", 10.0, timestamp=5000.0)
+        tx.sign("alice-key")
+        self.assertTrue(chain.add_transaction(tx))
+        mined = chain.mine_pending_transactions("Charlie")
+
+        self.assertIs(chain.get_block_by_hash(mined.hash), mined)
+        self.assertEqual(
+            chain.get_unique_addresses(),
+            {"Satoshi", "Alice", "Bob", "Charlie"},
+        )
+
     def test_node_peer_ids_and_status_snapshot(self):
         node_a = Node("Alpha", difficulty=1)
         node_b = Node("Beta", difficulty=1)
