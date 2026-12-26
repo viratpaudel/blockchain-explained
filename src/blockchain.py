@@ -265,6 +265,25 @@ class Blockchain:
             return self.chain[index]
         return None
 
+    def get_block_by_hash(self, block_hash: str) -> Optional[Block]:
+        """Returns the confirmed block matching `block_hash`, or None if not found."""
+        if not isinstance(block_hash, str) or not block_hash:
+            return None
+        for block in self.chain:
+            if block.hash == block_hash:
+                return block
+        return None
+
+    def get_unique_addresses(self) -> Set[str]:
+        """Returns the set of non-protocol addresses appearing in confirmed blocks."""
+        addresses: Set[str] = set()
+        for block in self.chain:
+            for tx in block.transactions:
+                if tx.sender not in ("NETWORK", "COINBASE"):
+                    addresses.add(tx.sender)
+                addresses.add(tx.recipient)
+        return addresses
+
     def get_pending_transactions_for(self, address: str) -> List[Transaction]:
         """Returns pending mempool transactions where `address` is sender or recipient."""
         if not isinstance(address, str) or not address.strip():
