@@ -6,7 +6,7 @@
 
 ## 📚 Table of Contents
 
-1. [What is a Blockchain?](#-what-is-a-blockchain)
+1. [What is a Blockchain?](#-what-is-a-blockchain) 
 2. [Core Pillars & Architectural Overview](#-core-pillars--architectural-overview)
 3. [Deep-Dive Documentation](#-deep-dive-documentation)
    - [01. Cryptography & Block Anatomy](docs/01-cryptography-and-blocks.md)
